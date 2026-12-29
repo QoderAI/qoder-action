@@ -7,7 +7,7 @@ on:
     branches: [ main ]
 
 jobs:
-  check-scripts:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,12 +15,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      
+          cache: 'npm'
+
+      - name: Install dependencies
+        env:
+          QODER_SKIP_DOWNLOAD: '1'
+        run: npm ci
+
       - name: Run ShellCheck
         uses: ludeeus/action-shellcheck@2.0.0
         with:
           scandir: './scripts'
-          
-      - name: Check JavaScript syntax
-        run: node --check scripts/qoder-wrapper.js
 
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build and run unit tests
+        run: npm test
+
+      - name: Verify dist/ is up to date
+        run: git diff --exit-code dist/
