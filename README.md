@@ -1,24 +1,31 @@
 # Qoder Action
 
-Turn your GitHub repository into an intelligent workspace with **Qoder**. Powered by `@qoder-ai/qoder-agent-sdk` (1.x) and the official **GitHub MCP Server**, Qoder Action enables automated pull request reviews, interactive `@qoder` assistance, and custom autonomous CI/CD tasks—with direct PAT authentication and zero external GitHub App setup.
+Turn your GitHub repository into an intelligent workspace with **Qoder**. Powered by `@qoder-ai/qoder-agent-sdk` (1.x) and the official **GitHub MCP Server**, Qoder Action enables automated pull request reviews, interactive `@qoder` assistance, and custom autonomous CI/CD tasks under the `qoderai[bot]` identity.
 
 ## Features
 
 - **🤖 Intelligent Code Reviews**: Automatically analyze Pull Requests for logic bugs, security vulnerabilities, and test gaps with full repository context.
 - **💬 Interactive `@qoder` Assistant**: Collaborate directly in Issues and PR review comments to explain code, diagnose bugs, or open Draft PRs with fixes.
 - **🧩 Built-in Agent Skills**: Ships concise `review-pr` and `assistant` Skills—invocable either explicitly via `/review-pr` and `/assistant` or autonomously via natural language prompts.
-- **🔌 Native GitHub MCP Integration**: Built-in setup and SHA-256 verification of GitHub's official [`github-mcp-server`](https://github.com/github/github-mcp-server) using your workflow's `GITHUB_TOKEN` (or a custom token).
-- **🔑 Direct PAT Login**: Authenticates directly via `@qoder-ai/qoder-agent-sdk` using your Qoder Personal Access Token—no GitHub App installation or OIDC token exchange required.
+- **🪪 Native `qoderai[bot]` Identity & GitHub MCP**: Exchanges GitHub OIDC for the `qoderai` GitHub App token (or accepts a custom `github_token` override) and runs GitHub's official [`github-mcp-server`](https://github.com/github/github-mcp-server) with SHA-256 verification.
+- **🔑 Direct SDK PAT Auth**: Authenticates `@qoder-ai/qoder-agent-sdk` directly with your Qoder Personal Access Token.
 - **🧠 Context-Aware & Extensible**: Automatically loads project guidelines from `AGENTS.md` and custom skills, commands, or subagents from `.qoder/`.
 
 ## Quick Start
 
-### 1. Create a Qoder Personal Access Token
+### Option A: Automated Setup via Qoder CLI (Recommended)
+
+Run `/setup-github` inside `qodercli` in your local repository and follow the interactive prompt to install the GitHub App, configure secrets, and open a setup PR automatically.
+
+### Option B: Manual Setup
+
+#### 1. Install the Qoder GitHub App & Create a PAT
 
 1. Sign in to [https://qoder.com/account/integrations](https://qoder.com/account/integrations).
-2. Generate a new **Personal Access Token** for CI.
+2. Connect your GitHub account and install the **qoderai** GitHub App on your target repository.
+3. Generate a new **Personal Access Token** for CI.
 
-### 2. Add the Secret to GitHub
+#### 2. Add the Secret to GitHub
 
 Store your token as a repository or organization secret named `QODER_PERSONAL_ACCESS_TOKEN`:
 
@@ -27,7 +34,7 @@ Store your token as a repository or organization secret named `QODER_PERSONAL_AC
 - Name: `QODER_PERSONAL_ACCESS_TOKEN`
 - Value: *Your generated Qoder PAT*
 
-### 3. Add a Workflow
+#### 3. Add a Workflow
 
 Copy one of the ready-to-use workflows from [`examples/`](./examples/) into your repository's `.github/workflows/` directory:
 
@@ -36,7 +43,7 @@ Copy one of the ready-to-use workflows from [`examples/`](./examples/) into your
 | **Code Review** | Automatically reviews Pull Requests for defects, security risks, and test gaps. | [`code-review.yml`](./examples/code-review.yml) |
 | **Assistant** | Responds to `@qoder` mentions in Issue and PR comments to answer questions or create Draft PR fixes. | [`assistant.yml`](./examples/assistant.yml) |
 
-> **Tip for Assistant Workflow**: When using the default `GITHUB_TOKEN`, enable **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests** in your repository if you want `@qoder` to open Draft PRs automatically (otherwise it pushes the fix branch and replies with a one-click PR compare link).
+> **Optional Custom Token Override**: If you prefer not to install the `qoderai` GitHub App, pass `github_token: ${{ github.token }}` (or a custom GitHub App/PAT token) in your workflow step; comments will then be posted under `github-actions[bot]` (or your custom token's identity) without requiring `id-token: write`.
 
 ## Configuration Reference
 
@@ -46,7 +53,7 @@ Copy one of the ready-to-use workflows from [`examples/`](./examples/) into your
 |------|-------------|----------|---------|
 | `prompt` | Instructions or slash command for Qoder Agent (e.g., `/review-pr`, `/assistant`, or custom prompt). | **Yes** | - |
 | `qoder_personal_access_token` | Your Qoder Personal Access Token. | **Yes** | - |
-| `github_token` | GitHub token passed to the official GitHub MCP Server. | No | `${{ github.token }}` |
+| `github_token` | Optional GitHub token override for GitHub MCP & Git. Defaults to exchanging OIDC (`id-token: write`) for the `qoderai[bot]` App token. | No | `''` |
 | `model` | Model name or tier (e.g., `auto`, `performance`, `ultimate`, `efficient`, `lite`). | No | `''` |
 | `max_turns` | Maximum number of agent turns. | No | `''` |
 | `permission_mode` | SDK permission mode (`default`, `acceptEdits`, `auto`, `bypassPermissions`, `plan`, `dontAsk`). | No | `'default'` |
