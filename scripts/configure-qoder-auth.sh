@@ -46,7 +46,7 @@ fi
 
 echo "Requesting GitHub Actions OIDC token..."
 RESPONSE="$(curl -sSf -H "Authorization: Bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${OIDC_REQUEST_URL}")"
-OIDC_TOKEN="$(printf '%s' "${RESPONSE}" | jq -r '.value // empty')"
+OIDC_TOKEN="$(jq -r '.value // empty' <<< "${RESPONSE}")"
 
 if [[ -z "${OIDC_TOKEN}" ]]; then
   echo "::endgroup::"
@@ -75,7 +75,7 @@ fi
 
 TOKEN_RESPONSE="$(cat "${TOKEN_RESPONSE_FILE}")"
 
-if ! printf '%s' "${TOKEN_RESPONSE}" | jq empty >/dev/null 2>&1; then
+if ! jq empty <<< "${TOKEN_RESPONSE}" >/dev/null 2>&1; then
   echo "::endgroup::"
   echo "::error::Invalid JSON response from token exchange endpoint (HTTP ${HTTP_CODE}): ${TOKEN_RESPONSE}" >&2
   exit 1
@@ -83,14 +83,14 @@ fi
 
 if [[ "${HTTP_CODE}" -ne 200 ]]; then
   echo "::endgroup::"
-  ERROR_MESSAGE="$(printf '%s' "${TOKEN_RESPONSE}" | jq -r '.errorMessage // "Unknown"')"
-  REQUEST_ID="$(printf '%s' "${TOKEN_RESPONSE}" | jq -r '.requestId // "N/A"')"
+  ERROR_MESSAGE="$(jq -r '.errorMessage // "Unknown"' <<< "${TOKEN_RESPONSE}")"
+  REQUEST_ID="$(jq -r '.requestId // "N/A"' <<< "${TOKEN_RESPONSE}")"
 
-  if printf '%s' "${ERROR_MESSAGE}" | grep -qi "invalid personal access token"; then
+  if grep -qi "invalid personal access token" <<< "${ERROR_MESSAGE}"; then
     echo "::error::Your Qoder Personal Access Token is invalid or expired. Please update the secret and try again." >&2
-  elif printf '%s' "${ERROR_MESSAGE}" | grep -qi "no authorized record\|GitHub App is not installed"; then
+  elif grep -qi "no authorized record\|GitHub App is not installed" <<< "${ERROR_MESSAGE}"; then
     echo "::error::The Qoder GitHub App (qoderai) is not installed on ${GITHUB_REPOSITORY}. Run '/setup-github' in Qoder CLI or install the app at https://qoder.com/account/integrations." >&2
-  elif printf '%s' "${ERROR_MESSAGE}" | grep -qi "invalid OIDC token"; then
+  elif grep -qi "invalid OIDC token" <<< "${ERROR_MESSAGE}"; then
     echo "::error::OIDC authentication failed. Please re-run the workflow job." >&2
   else
     echo "::error::GitHub App token exchange failed (${ERROR_MESSAGE}). Request ID: ${REQUEST_ID}" >&2
@@ -98,7 +98,7 @@ if [[ "${HTTP_CODE}" -ne 200 ]]; then
   exit 1
 fi
 
-GITHUB_TOKEN="$(printf '%s' "${TOKEN_RESPONSE}" | jq -r '.token // empty')"
+GITHUB_TOKEN="$(jq -r '.token // empty' <<< "${TOKEN_RESPONSE}")"
 if [[ -z "${GITHUB_TOKEN}" ]]; then
   echo "::endgroup::"
   echo "::error::Failed to read installation token from exchange response." >&2
