@@ -1,5 +1,5 @@
 name: 'Qoder Action'
-description: 'Integrate Qoder AI into your GitHub Actions workflow. Automate code reviews, refactoring, and development tasks with an intelligent agent.'
+description: 'Integrate Qoder Agent into your GitHub Actions workflow via @qoder-ai/qoder-agent-sdk and the official GitHub MCP Server.'
 author: 'Qoder AI'
 
 branding:
@@ -8,77 +8,140 @@ branding:
 
 inputs:
   prompt:
-    description: 'Instructions for qodercli (passed to -p flag)'
+    description: 'Instructions or slash command for Qoder Agent (e.g., /review-pr, /assistant, or natural language task).'
     required: true
-  
-  flags:
-    description: |
-      Additional CLI arguments to pass to qodercli.
-      Multiple lines are supported.
+
+  qoder_personal_access_token:
+    description: 'Your Qoder Personal Access Token. Store it as a GitHub Secret (e.g., secrets.QODER_PERSONAL_ACCESS_TOKEN).'
+    required: true
+
+  github_token:
+    description: 'GitHub token for native GitHub MCP operations. Defaults to the workflow GITHUB_TOKEN.'
+    required: false
+    default: ${{ github.token }}
+
+  model:
+    description: 'Model name or tier to use (e.g., auto, performance, ultimate, efficient, lite). Uses Qoder default when omitted.'
     required: false
     default: ''
 
-  qoder_personal_access_token:
-    description: 'Your Qoder Personal Access Token. Must be stored as a GitHub Secret (e.g., secrets.QODER_PERSONAL_ACCESS_TOKEN).'
-    required: true
-
-  qodercli_version:
-    description: 'Specific version of qodercli to install. The default version is tested and optimized for this action. Changing it is not recommended and may lead to unexpected behavior.'
+  max_turns:
+    description: 'Maximum number of agent turns before stopping.'
     required: false
-    default: '0.1.18'
+    default: ''
 
-  enable_qoder_github_mcp:
-    description: 'Enable the qoder-github MCP Server for enhanced GitHub operations. This is required for built-in resources and advanced tool capabilities.'
+  permission_mode:
+    description: 'SDK permission mode (default, acceptEdits, auto, bypassPermissions, plan, or dontAsk).'
+    required: false
+    default: 'default'
+
+  allowed_tools:
+    description: 'Additional comma- or newline-separated tools to pre-approve (merged with built-in read-only, Agent, and GitHub MCP tools).'
+    required: false
+    default: ''
+
+  disallowed_tools:
+    description: 'Comma- or newline-separated tools to explicitly block.'
+    required: false
+    default: ''
+
+  system_prompt:
+    description: 'Custom instructions appended to the default Qoder system prompt.'
+    required: false
+    default: ''
+
+  enable_github_mcp:
+    description: 'Enable the official GitHub MCP Server (mcp__github__*) for repository, issue, and PR operations.'
     required: false
     default: 'true'
 
+  github_mcp_version:
+    description: 'Release version of github/github-mcp-server to install.'
+    required: false
+    default: 'v2.4.2'
+
+  github_mcp_toolsets:
+    description: 'Comma-separated GITHUB_TOOLSETS exposed by github-mcp-server.'
+    required: false
+    default: 'context,repos,issues,pull_requests'
+
+  github_mcp_read_only:
+    description: 'Run github-mcp-server in read-only mode (--read-only).'
+    required: false
+    default: 'false'
+
+  mcp_config:
+    description: 'Additional MCP servers configuration (inline JSON object or path to a JSON file).'
+    required: false
+    default: ''
+
 outputs:
+  result:
+    description: 'Final text response produced by Qoder Agent.'
+    value: ${{ steps.run_agent.outputs.result }}
+
+  session_id:
+    description: 'Session ID of the Qoder Agent execution.'
+    value: ${{ steps.run_agent.outputs.session_id }}
+
   output_file:
-    description: 'Path to the file containing qodercli stdout output (formatted as stream-json).'
-    value: ${{ steps.run_cli.outputs.output_file }}
-  
+    description: 'Path to the NDJSON file containing all streamed SDKMessage frames.'
+    value: ${{ steps.run_agent.outputs.output_file }}
+
   error:
-    description: 'Error message from qodercli if the execution failed.'
-    value: ${{ steps.run_cli.outputs.error }}
+    description: 'Error message if the Qoder Agent execution failed.'
+    value: ${{ steps.run_agent.outputs.error }}
 
 runs:
   using: 'composite'
   steps:
-    - name: Install qodercli
+    - name: Acknowledge triggering comment
+      if: ${{ (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && (inputs.enable_github_mcp == 'true' || inputs.enable_github_mcp == 'TRUE' || inputs.enable_github_mcp == '1' || inputs.enable_github_mcp == 'yes') }}
       shell: bash
       env:
-        QODERCLI_VERSION: ${{ inputs.qodercli_version }}
+        GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
-        echo "::group::Installing qodercli"
-        echo "Installing qodercli version ${QODERCLI_VERSION} via npm..."
-        npm install -g @qoder-ai/qodercli@${QODERCLI_VERSION}
+        bash "${GITHUB_ACTION_PATH}/scripts/acknowledge-comment.sh"
+
+    - name: Install Qoder Agent SDK runtime
+      shell: bash
+      run: |
+        echo "::group::Installing Qoder Agent SDK runtime"
+        if [[ ! -d "${GITHUB_ACTION_PATH}/node_modules/@qoder-ai/qoder-agent-sdk" ]]; then
+          (cd "${GITHUB_ACTION_PATH}" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node node_modules/@qoder-ai/qoder-agent-sdk/scripts/postinstall.cjs)
+        else
+          echo "✓ Reusing installed Qoder Agent SDK dependencies"
+        fi
         echo "::endgroup::"
-        echo "✓ qodercli installed successfully"
-        echo "Installed version: $(qodercli --version)"
+        echo "✓ Qoder Agent SDK runtime ready"
 
-    - name: Configure Git Authentication
-      id: auth
+    - name: Setup official GitHub MCP Server
+      id: setup_mcp
+      if: ${{ inputs.enable_github_mcp == 'true' || inputs.enable_github_mcp == 'TRUE' || inputs.enable_github_mcp == '1' || inputs.enable_github_mcp == 'yes' }}
       shell: bash
       env:
-        QODER_PERSONAL_ACCESS_TOKEN: ${{ inputs.qoder_personal_access_token }}
+        GITHUB_MCP_VERSION: ${{ inputs.github_mcp_version }}
+        GITHUB_TOKEN: ${{ inputs.github_token }}
       run: |
-        bash "${GITHUB_ACTION_PATH}/scripts/configure-qoder-auth.sh"
+        bash "${GITHUB_ACTION_PATH}/scripts/setup-github-mcp.sh"
 
-    - name: Setup qoder-github MCP Server
-      if: inputs.enable_qoder_github_mcp == 'true'
+    - name: Run Qoder Agent
+      id: run_agent
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ steps.auth.outputs.github_token }}
-      run: |
-        bash "${GITHUB_ACTION_PATH}/scripts/setup-qoder-github-mcp.sh"
-
-    - name: Run qodercli
-      id: run_cli
-      shell: bash
-      env:
-        QODER_PERSONAL_ACCESS_TOKEN: ${{ inputs.qoder_personal_access_token }}
-        GITHUB_TOKEN: ${{ steps.auth.outputs.github_token }}
+        GITHUB_MCP_SERVER_PATH: ${{ steps.setup_mcp.outputs.bin_path }}
         INPUT_PROMPT: ${{ inputs.prompt }}
-        INPUT_FLAGS: ${{ inputs.flags }}
+        INPUT_QODER_PERSONAL_ACCESS_TOKEN: ${{ inputs.qoder_personal_access_token }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github_token }}
+        INPUT_MODEL: ${{ inputs.model }}
+        INPUT_MAX_TURNS: ${{ inputs.max_turns }}
+        INPUT_PERMISSION_MODE: ${{ inputs.permission_mode }}
+        INPUT_ALLOWED_TOOLS: ${{ inputs.allowed_tools }}
+        INPUT_DISALLOWED_TOOLS: ${{ inputs.disallowed_tools }}
+        INPUT_SYSTEM_PROMPT: ${{ inputs.system_prompt }}
+        INPUT_ENABLE_GITHUB_MCP: ${{ inputs.enable_github_mcp }}
+        INPUT_GITHUB_MCP_TOOLSETS: ${{ inputs.github_mcp_toolsets }}
+        INPUT_GITHUB_MCP_READ_ONLY: ${{ inputs.github_mcp_read_only }}
+        INPUT_MCP_CONFIG: ${{ inputs.mcp_config }}
       run: |
-        bash "${GITHUB_ACTION_PATH}/scripts/run-qodercli.sh"
+        node "${GITHUB_ACTION_PATH}/dist/index.js"

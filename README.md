@@ -1,51 +1,42 @@
 # Qoder Action
 
-Turn your GitHub repository into an intelligent workspace with **Qoder**. This action seamlessly integrates Qoder's intelligent capabilities into your development workflow, enabling automated code reviews, interactive debugging, and custom autonomous tasks powered by `qodercli`.
+Turn your GitHub repository into an intelligent workspace with **Qoder**. Powered by `@qoder-ai/qoder-agent-sdk` (1.x) and the official **GitHub MCP Server**, Qoder Action enables automated pull request reviews, interactive `@qoder` assistance, and custom autonomous CI/CD tasks—with direct PAT authentication and zero external GitHub App setup.
 
 ## Features
 
-- **🤖 Intelligent Code Reviews**: Automatically analyze Pull Requests for bugs, security vulnerabilities, and code style issues before they merge.
-- **💬 Interactive Development**: Collaborate with `@qoder` directly in Issues and Pull Requests to explain code, refactor logic, or generate tests via chat.
-- **🧠 Context-Aware**: Inject project-specific knowledge (architecture, conventions) simply by adding an `Agents.md` file to your repository.
-- **🧩 Highly Extensible**: Define custom **Subagents** and **Slash Commands** to create tailored workflows that match your team's unique processes.
-- **⚡ Pipeline Ready**: Built for CI/CD with structured stream-json outputs, enabling seamless integration with other tools and scripts.
+- **🤖 Intelligent Code Reviews**: Automatically analyze Pull Requests for logic bugs, security vulnerabilities, and test gaps with full repository context.
+- **💬 Interactive `@qoder` Assistant**: Collaborate directly in Issues and PR review comments to explain code, diagnose bugs, or open Draft PRs with fixes.
+- **🧩 Built-in Agent Skills**: Ships concise `review-pr` and `assistant` Skills—invocable either explicitly via `/review-pr` and `/assistant` or autonomously via natural language prompts.
+- **🔌 Native GitHub MCP Integration**: Built-in setup and SHA-256 verification of GitHub's official [`github-mcp-server`](https://github.com/github/github-mcp-server) using your workflow's `GITHUB_TOKEN` (or a custom token).
+- **🔑 Direct PAT Login**: Authenticates directly via `@qoder-ai/qoder-agent-sdk` using your Qoder Personal Access Token—no GitHub App installation or OIDC token exchange required.
+- **🧠 Context-Aware & Extensible**: Automatically loads project guidelines from `AGENTS.md` and custom skills, commands, or subagents from `.qoder/`.
 
 ## Quick Start
 
-> **Tip**: If you have `qodercli` installed locally, you can run **`/setup-github`** in the TUI to guide you through the entire setup.
+### 1. Create a Qoder Personal Access Token
 
-Get started with Qoder in your repository in just a few minutes:
+1. Sign in to [https://qoder.com/account/integrations](https://qoder.com/account/integrations).
+2. Generate a new **Personal Access Token** for CI.
 
-### 1. Setup Integration & Get Token
+### 2. Add the Secret to GitHub
 
-1. Go to [https://qoder.com/account/integrations](https://qoder.com/account/integrations).
-2. Connect your Qoder account with GitHub and install the **qoderai** GitHub App to your target repository.
-3. Generate a new **Personal Access Token**.
-
-### 2. Add it as a GitHub Secret
-
-Store your token as a secret named `QODER_PERSONAL_ACCESS_TOKEN` in your repository:
+Store your token as a repository or organization secret named `QODER_PERSONAL_ACCESS_TOKEN`:
 
 - Go to your repository's **Settings > Secrets and variables > Actions**.
 - Click **New repository secret**.
 - Name: `QODER_PERSONAL_ACCESS_TOKEN`
-- Value: *Your generated token*
+- Value: *Your generated Qoder PAT*
 
-### 3. Select & Install Workflows
+### 3. Add a Workflow
 
-Browse the [`examples/`](./examples/) directory to choose a workflow that fits your needs, then copy it to your repository's `.github/workflows/` directory.
+Copy one of the ready-to-use workflows from [`examples/`](./examples/) into your repository's `.github/workflows/` directory:
 
 | Workflow | Description | Source |
 | :--- | :--- | :--- |
-| **Code Review** | Automatically analyzes Pull Requests for code quality and security. | [`code-review.yml`](./examples/code-review.yml) |
-| **Assistant** | Enables interactive chat (`@qoder`) in Issues and PRs to explain code or fix bugs. | [`assistant.yml`](./examples/assistant.yml) |
+| **Code Review** | Automatically reviews Pull Requests for defects, security risks, and test gaps. | [`code-review.yml`](./examples/code-review.yml) |
+| **Assistant** | Responds to `@qoder` mentions in Issue and PR comments to answer questions or create Draft PR fixes. | [`assistant.yml`](./examples/assistant.yml) |
 
-> **Note**: These examples are just the beginning. You can craft powerful, custom workflows by combining Qoder's capabilities with your own logic. Contributions of new workflow examples are welcome!
-
-### 4. Try it out!
-
-- **Code Review**: Open a new Pull Request and wait for Qoder's feedback.
-- **Assistant**: Comment `@qoder Explain this code` or `@qoder Fix this bug` on any Issue or PR.
+> **Tip for Assistant Workflow**: When using the default `GITHUB_TOKEN`, enable **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests** in your repository if you want `@qoder` to open Draft PRs automatically (otherwise it pushes the fix branch and replies with a one-click PR compare link).
 
 ## Configuration Reference
 
@@ -53,57 +44,47 @@ Browse the [`examples/`](./examples/) directory to choose a workflow that fits y
 
 | Name | Description | Required | Default |
 |------|-------------|----------|---------|
-| `prompt` | Instructions for `qodercli` (passed to `-p` flag). | **Yes** | - |
+| `prompt` | Instructions or slash command for Qoder Agent (e.g., `/review-pr`, `/assistant`, or custom prompt). | **Yes** | - |
 | `qoder_personal_access_token` | Your Qoder Personal Access Token. | **Yes** | - |
-| `flags` | Additional CLI arguments for `qodercli`. | No | `''` |
-| `qodercli_version` | Version of `qodercli`. Default version recommended. | No | (Latest Compatible) |
-| `enable_qoder_github_mcp` | Enable qoder-github MCP Server. Required for built-in resources. | No | `true` |
-
-
-### Secrets
-
-| Name | Description | Required |
-|------|-------------|----------|
-| `QODER_PERSONAL_ACCESS_TOKEN` | Your Qoder Personal Access Token. | **Yes** |
+| `github_token` | GitHub token passed to the official GitHub MCP Server. | No | `${{ github.token }}` |
+| `model` | Model name or tier (e.g., `auto`, `performance`, `ultimate`, `efficient`, `lite`). | No | `''` |
+| `max_turns` | Maximum number of agent turns. | No | `''` |
+| `permission_mode` | SDK permission mode (`default`, `acceptEdits`, `auto`, `bypassPermissions`, `plan`, `dontAsk`). | No | `'default'` |
+| `allowed_tools` | Additional comma- or newline-separated tools to pre-approve (e.g., `Edit,Write,Bash(npm test:*)`). | No | `''` |
+| `disallowed_tools` | Comma- or newline-separated tools to explicitly block. | No | `''` |
+| `system_prompt` | Extra instructions appended to the default Qoder system prompt. | No | `''` |
+| `enable_github_mcp` | Enable the official `github-mcp-server` (`mcp__github__*`). | No | `'true'` |
+| `github_mcp_version` | Release tag of `github/github-mcp-server` to install. | No | `'v2.4.2'` |
+| `github_mcp_toolsets` | Comma-separated `GITHUB_TOOLSETS` exposed by `github-mcp-server`. | No | `'context,repos,issues,pull_requests'` |
+| `github_mcp_read_only` | Run `github-mcp-server` in `--read-only` mode. | No | `'false'` |
+| `mcp_config` | Additional MCP server definitions (inline JSON object or path to a JSON file). | No | `''` |
 
 ### Outputs
 
-This action provides outputs that can be consumed by subsequent steps in your workflow.
-
 | Name | Description |
 |------|-------------|
-| `output_file` | Path to a file containing the full `stdout` from `qodercli`. The content is formatted as **stream-json** (line-delimited JSON objects), making it machine-readable for custom post-processing scripts. |
-| `error` | Captures the standard error (stderr) output if the execution encounters issues. |
+| `result` | Final text response produced by Qoder Agent. |
+| `session_id` | Session ID of the Qoder Agent run. |
+| `output_file` | Path to the NDJSON file containing all streamed `SDKMessage` events. |
+| `error` | Error message if execution failed. |
 
-### Authentication
+### Default Tool Permissions
 
-This action uses OpenID Connect (OIDC) to securely authenticate with Qoder services. Ensure your workflow has the `id-token: write` permission.
+In headless CI (`permission_mode: 'default'`), Qoder Action pre-approves safe workspace inspection tools (`Read`, `Grep`, `Glob`, `TodoWrite`), subagent/skill delegation (`Agent`, `Skill`), read-only Git inspection commands (`Bash(git diff:*)`, `Bash(git log:*)`, `Bash(git show:*)`, `Bash(git status:*)`), and native GitHub MCP tools (`mcp__github__*`), automatically denying unapproved interactive tool prompts.
+
+To allow local file edits or custom shell commands in your workflow, pass `allowed_tools` (for example `Edit, Write, Bash(npm test:*)`) or configure `permission_mode: acceptEdits` / `bypassPermissions`.
 
 ## Customization
 
-Beyond standard configuration, you can deeply customize Qoder's behavior and knowledge base.
+### Context Injection (`AGENTS.md`)
+Add an `AGENTS.md` file to your repository root to provide project-specific coding conventions, architecture notes, and review guidelines. Qoder automatically loads project-level instructions during execution.
 
-### Context Injection
-Simply add an `Agents.md` file to your repository. Qoder automatically detects and loads this file into its context. Use this to provide:
-- Project-specific coding conventions.
-- Architectural overviews.
-- Domain-specific terminology.
-- Guidelines you want Qoder to follow in every interaction.
-
-### Extensions
-We encourage customizing Qoder's behavior using **Subagents** and **Slash Commands**. By defining these in your repository's `.qoder/` directory, you can create structured, persona-based workflows tailored to your project's specific needs.
-
-For detailed documentation on creating subagents and commands, please refer to the [Qoder CLI Documentation](https://docs.qoder.com/cli/using-cli#subagent).
+### Custom Skills & Extensions (`.qoder/`)
+Define custom `.qoder/skills/<name>/SKILL.md` (or `.qoder/agents/*.md`, `.qoder/commands/*.md`) in your repository to add project-specific workflows—or override the built-in `review-pr` and `assistant` skills with your own team standards.
 
 ## Recipes & Best Practices
 
-Explore our [Recipes Guide](./docs/recipes.md) for a collection of ready-to-use configurations, including advanced filtering, cost optimization, and language customization.
-
-## Contributing
-
-Contributions are welcome! Whether you're fixing a bug, adding a new [workflow example](./examples/), or improving documentation, we'd love to see your PRs.
-
-Please feel free to open an [Issue](../../issues) if you encounter any problems or have feature requests.
+See the [Recipes Guide](./docs/recipes.md) for path filtering, credit-saving PR size limits, language customization, and local test execution workflows.
 
 ## License
 
