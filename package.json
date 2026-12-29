@@ -1,6 +1,6 @@
 {
   "name": "qoder-action",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "GitHub Action for running Qoder Agent via @qoder-ai/qoder-agent-sdk with native GitHub MCP integration.",
   "type": "module",

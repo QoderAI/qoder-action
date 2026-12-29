@@ -16,9 +16,9 @@ inputs:
     required: true
 
   github_token:
-    description: 'GitHub token for native GitHub MCP operations. Defaults to the workflow GITHUB_TOKEN.'
+    description: 'Optional GitHub token override for GitHub MCP and Git operations. When omitted, exchanges an OIDC token for the Qoder GitHub App (qoderai[bot]) installation token (requires id-token: write).'
     required: false
-    default: ${{ github.token }}
+    default: ''
 
   model:
     description: 'Model name or tier to use (e.g., auto, performance, ultimate, efficient, lite). Uses Qoder default when omitted.'
@@ -95,11 +95,21 @@ outputs:
 runs:
   using: 'composite'
   steps:
-    - name: Acknowledge triggering comment
-      if: ${{ (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && (inputs.enable_github_mcp == 'true' || inputs.enable_github_mcp == 'TRUE' || inputs.enable_github_mcp == '1' || inputs.enable_github_mcp == 'yes') }}
+    - name: Configure GitHub authentication
+      id: auth
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ inputs.github_token }}
+        QODER_PERSONAL_ACCESS_TOKEN: ${{ inputs.qoder_personal_access_token }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github_token }}
+        INPUT_ENABLE_GITHUB_MCP: ${{ inputs.enable_github_mcp }}
+      run: |
+        bash "${GITHUB_ACTION_PATH}/scripts/configure-qoder-auth.sh"
+
+    - name: Acknowledge triggering comment
+      if: ${{ (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') && steps.auth.outputs.github_token != '' && (inputs.enable_github_mcp == 'true' || inputs.enable_github_mcp == 'TRUE' || inputs.enable_github_mcp == '1' || inputs.enable_github_mcp == 'yes') }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ steps.auth.outputs.github_token }}
       run: |
         bash "${GITHUB_ACTION_PATH}/scripts/acknowledge-comment.sh"
 
@@ -121,7 +131,7 @@ runs:
       shell: bash
       env:
         GITHUB_MCP_VERSION: ${{ inputs.github_mcp_version }}
-        GITHUB_TOKEN: ${{ inputs.github_token }}
+        GITHUB_TOKEN: ${{ steps.auth.outputs.github_token }}
       run: |
         bash "${GITHUB_ACTION_PATH}/scripts/setup-github-mcp.sh"
 
@@ -132,7 +142,7 @@ runs:
         GITHUB_MCP_SERVER_PATH: ${{ steps.setup_mcp.outputs.bin_path }}
         INPUT_PROMPT: ${{ inputs.prompt }}
         INPUT_QODER_PERSONAL_ACCESS_TOKEN: ${{ inputs.qoder_personal_access_token }}
-        INPUT_GITHUB_TOKEN: ${{ inputs.github_token }}
+        INPUT_GITHUB_TOKEN: ${{ steps.auth.outputs.github_token }}
         INPUT_MODEL: ${{ inputs.model }}
         INPUT_MAX_TURNS: ${{ inputs.max_turns }}
         INPUT_PERMISSION_MODE: ${{ inputs.permission_mode }}
