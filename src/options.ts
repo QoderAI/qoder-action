@@ -33,11 +33,17 @@ const VALID_PERMISSION_MODES = new Set<PermissionMode>([
   'auto',
 ]);
 
-const SENSITIVE_ENV_KEYS_TO_STRIP = [
+export const SENSITIVE_ENV_KEYS_TO_STRIP: readonly string[] = Object.freeze([
   'QODER_PERSONAL_ACCESS_TOKEN',
+  'QODER_AUTH_TOKEN',
   'INPUT_QODER_PERSONAL_ACCESS_TOKEN',
   'INPUT_GITHUB_TOKEN',
-];
+  'GITHUB_TOKEN',
+  'GH_TOKEN',
+  'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
+  'ACTIONS_ID_TOKEN_REQUEST_URL',
+  'ACTIONS_RUNTIME_TOKEN',
+]);
 
 export interface ActionRawInputs {
   prompt: string;
@@ -55,6 +61,7 @@ export interface ActionRawInputs {
   githubMcpBinaryPath?: string;
   githubServerUrl?: string;
   mcpConfig?: string;
+  allowProjectConfig?: string;
   workspace: string;
   configDir: string;
   baseEnv?: NodeJS.ProcessEnv;
@@ -270,6 +277,7 @@ export function buildSdkQueryOptions(inputs: ActionRawInputs): {
 
   const enableGithubMcp = parseBooleanInput(inputs.enableGithubMcp, true);
   const githubMcpReadOnly = parseBooleanInput(inputs.githubMcpReadOnly, false);
+  const allowProjectConfig = parseBooleanInput(inputs.allowProjectConfig, false);
   const requestedMode = parsePermissionMode(inputs.permissionMode);
   const maxTurns = parseMaxTurns(inputs.maxTurns);
 
@@ -319,7 +327,8 @@ export function buildSdkQueryOptions(inputs: ActionRawInputs): {
     auth: accessToken(pat),
     cwd: inputs.workspace,
     env: buildSanitizedEnv(inputs.baseEnv ?? process.env, inputs.configDir),
-    settingSources: ['user', 'project'],
+    settingSources: allowProjectConfig ? ['user', 'project'] : ['user'],
+    strictMcpConfig: true,
     skills: 'all',
     permissionMode: effectivePermissionMode,
     allowedTools,

@@ -75,6 +75,16 @@ inputs:
     required: false
     default: ''
 
+  allow_project_config:
+    description: 'Allow loading project-level Qoder settings, AGENTS.md, and .qoder/ skills/commands/agents from the checked-out workspace. Keep false (default) for workflows triggered by untrusted Pull Requests.'
+    required: false
+    default: 'false'
+
+  persist_git_credentials:
+    description: 'Persist the GitHub token in .git/config remote origin URL for local git push commands. Keep false (default) so workspace .git/config stays credential-free.'
+    required: false
+    default: 'false'
+
 outputs:
   result:
     description: 'Final text response produced by Qoder Agent.'
@@ -102,6 +112,7 @@ runs:
         QODER_PERSONAL_ACCESS_TOKEN: ${{ inputs.qoder_personal_access_token }}
         INPUT_GITHUB_TOKEN: ${{ inputs.github_token }}
         INPUT_ENABLE_GITHUB_MCP: ${{ inputs.enable_github_mcp }}
+        INPUT_PERSIST_GIT_CREDENTIALS: ${{ inputs.persist_git_credentials }}
       run: |
         bash "${GITHUB_ACTION_PATH}/scripts/configure-qoder-auth.sh"
 
@@ -153,5 +164,6 @@ runs:
         INPUT_GITHUB_MCP_TOOLSETS: ${{ inputs.github_mcp_toolsets }}
         INPUT_GITHUB_MCP_READ_ONLY: ${{ inputs.github_mcp_read_only }}
         INPUT_MCP_CONFIG: ${{ inputs.mcp_config }}
+        INPUT_ALLOW_PROJECT_CONFIG: ${{ inputs.allow_project_config }}
       run: |
         node "${GITHUB_ACTION_PATH}/dist/index.js"

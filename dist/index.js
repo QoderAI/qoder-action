@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { query, shutdownDaemon } from '@qoder-ai/qoder-agent-sdk';
 import { escapeWorkflowCommandValue, maskSecret, printError, printGroupEnd, printGroupStart, SdkStreamFormatter, writeGithubOutputs, } from './logger.js';
-import { buildSdkQueryOptions, prepareIsolatedConfigDir } from './options.js';
+import { buildSdkQueryOptions, prepareIsolatedConfigDir, SENSITIVE_ENV_KEYS_TO_STRIP, } from './options.js';
 function resolveActionPath() {
     if (process.env.GITHUB_ACTION_PATH) {
         return process.env.GITHUB_ACTION_PATH;
@@ -19,6 +19,10 @@ async function run() {
     const githubToken = process.env.INPUT_GITHUB_TOKEN || process.env.GITHUB_TOKEN || '';
     maskSecret(qoderPat);
     maskSecret(githubToken);
+    const rawBaseEnv = { ...process.env };
+    for (const key of SENSITIVE_ENV_KEYS_TO_STRIP) {
+        delete process.env[key];
+    }
     const actionPath = resolveActionPath();
     const workspace = process.env.GITHUB_WORKSPACE || process.cwd();
     const runnerTemp = process.env.RUNNER_TEMP || os.tmpdir();
@@ -52,8 +56,10 @@ async function run() {
             githubMcpBinaryPath: process.env.GITHUB_MCP_SERVER_PATH,
             githubServerUrl: process.env.GITHUB_SERVER_URL,
             mcpConfig: process.env.INPUT_MCP_CONFIG,
+            allowProjectConfig: process.env.INPUT_ALLOW_PROJECT_CONFIG,
             workspace,
             configDir,
+            baseEnv: rawBaseEnv,
         });
         options.stderr = (data) => {
             stderrChunks.push(data);
@@ -62,6 +68,7 @@ async function run() {
         printGroupStart('Qoder Action Configuration');
         process.stdout.write(`  Workspace: ${workspace}\n`);
         process.stdout.write(`  Permission Mode: ${options.permissionMode}\n`);
+        process.stdout.write(`  Setting Sources: ${(options.settingSources ?? []).join(', ') || '(none)'} (strictMcpConfig=${String(options.strictMcpConfig)})\n`);
         process.stdout.write(`  Model: ${options.model ?? '(default)'}\n`);
         if (options.maxTurns !== undefined) {
             process.stdout.write(`  Max Turns: ${options.maxTurns}\n`);
