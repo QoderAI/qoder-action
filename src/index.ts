@@ -12,7 +12,11 @@ import {
   SdkStreamFormatter,
   writeGithubOutputs,
 } from './logger.js';
-import { buildSdkQueryOptions, prepareIsolatedConfigDir } from './options.js';
+import {
+  buildSdkQueryOptions,
+  prepareIsolatedConfigDir,
+  SENSITIVE_ENV_KEYS_TO_STRIP,
+} from './options.js';
 
 function resolveActionPath(): string {
   if (process.env.GITHUB_ACTION_PATH) {
@@ -32,6 +36,11 @@ async function run(): Promise<void> {
 
   maskSecret(qoderPat);
   maskSecret(githubToken);
+
+  const rawBaseEnv: NodeJS.ProcessEnv = { ...process.env };
+  for (const key of SENSITIVE_ENV_KEYS_TO_STRIP) {
+    delete process.env[key];
+  }
 
   const actionPath = resolveActionPath();
   const workspace = process.env.GITHUB_WORKSPACE || process.cwd();
@@ -70,8 +79,10 @@ async function run(): Promise<void> {
       githubMcpBinaryPath: process.env.GITHUB_MCP_SERVER_PATH,
       githubServerUrl: process.env.GITHUB_SERVER_URL,
       mcpConfig: process.env.INPUT_MCP_CONFIG,
+      allowProjectConfig: process.env.INPUT_ALLOW_PROJECT_CONFIG,
       workspace,
       configDir,
+      baseEnv: rawBaseEnv,
     });
 
     options.stderr = (data: string) => {
@@ -82,6 +93,9 @@ async function run(): Promise<void> {
     printGroupStart('Qoder Action Configuration');
     process.stdout.write(`  Workspace: ${workspace}\n`);
     process.stdout.write(`  Permission Mode: ${options.permissionMode}\n`);
+    process.stdout.write(
+      `  Setting Sources: ${(options.settingSources ?? []).join(', ') || '(none)'} (strictMcpConfig=${String(options.strictMcpConfig)})\n`,
+    );
     process.stdout.write(`  Model: ${options.model ?? '(default)'}\n`);
     if (options.maxTurns !== undefined) {
       process.stdout.write(`  Max Turns: ${options.maxTurns}\n`);

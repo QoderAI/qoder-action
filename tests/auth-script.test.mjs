@@ -85,10 +85,15 @@ test('configure-qoder-auth.sh exchanges OIDC token and configures qoderai[bot] g
   const outputPath = path.join(tmpDir, 'github_output');
 
   execFileSync('git', ['init'], { cwd: tmpDir, stdio: 'ignore' });
-  execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/owner/repo.git'], {
+  execFileSync('git', ['remote', 'add', 'origin', 'https://x-access-token:old_leaked_token@github.com/owner/repo.git'], {
     cwd: tmpDir,
     stdio: 'ignore',
   });
+  execFileSync(
+    'git',
+    ['config', 'http.https://github.com/.extraheader', 'AUTHORIZATION: basic c2VjcmV0'],
+    { cwd: tmpDir, stdio: 'ignore' },
+  );
 
   const server = http.createServer((req, res) => {
     if (req.url?.startsWith('/oidc')) {
@@ -148,11 +153,38 @@ test('configure-qoder-auth.sh exchanges OIDC token and configures qoderai[bot] g
       cwd: tmpDir,
       encoding: 'utf8',
     }).trim();
+    const gitConfigRaw = fs.readFileSync(path.join(tmpDir, '.git', 'config'), 'utf8');
 
     assert.equal(userName, 'qoderai[bot]');
     assert.equal(userEmail, '215938697+qoderai[bot]@users.noreply.github.com');
+    // Default keeps .git/config completely credential-free and strips extraheader
+    assert.equal(remoteUrl, 'https://github.com/owner/repo.git');
+    assert.ok(!gitConfigRaw.includes('ghs_qoderai_installation_token'));
+    assert.ok(!gitConfigRaw.includes('old_leaked_token'));
+    assert.ok(!gitConfigRaw.includes('extraheader'));
+
+    // Opt-in persist_git_credentials=true writes x-access-token when explicitly requested
+    await execFileAsync('bash', [SCRIPT_PATH], {
+      cwd: tmpDir,
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH,
+        QODER_PERSONAL_ACCESS_TOKEN: 'qoder_pat_secret',
+        GITHUB_SERVER_URL: 'https://github.com',
+        GITHUB_REPOSITORY: 'owner/repo',
+        ACTIONS_ID_TOKEN_REQUEST_URL: `http://127.0.0.1:${port}/oidc?api-version=2.0`,
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'actions_req_token',
+        QODER_GITHUB_TOKEN_EXCHANGE_URL: `http://127.0.0.1:${port}/exchange`,
+        INPUT_PERSIST_GIT_CREDENTIALS: 'true',
+        GITHUB_OUTPUT: outputPath,
+      },
+    });
+    const persistedRemoteUrl = execFileSync('git', ['remote', 'get-url', 'origin'], {
+      cwd: tmpDir,
+      encoding: 'utf8',
+    }).trim();
     assert.equal(
-      remoteUrl,
+      persistedRemoteUrl,
       'https://x-access-token:ghs_qoderai_installation_token@github.com/owner/repo.git',
     );
   } finally {

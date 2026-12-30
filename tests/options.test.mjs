@@ -158,8 +158,14 @@ test('buildSdkQueryOptions wires PAT auth, sanitized env, permissions, and nativ
     baseEnv: {
       PATH: '/usr/bin',
       QODER_PERSONAL_ACCESS_TOKEN: 'should_be_stripped',
+      QODER_AUTH_TOKEN: 'should_be_stripped',
       INPUT_QODER_PERSONAL_ACCESS_TOKEN: 'should_be_stripped',
       INPUT_GITHUB_TOKEN: 'should_be_stripped',
+      GITHUB_TOKEN: 'should_be_stripped',
+      GH_TOKEN: 'should_be_stripped',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'should_be_stripped',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://vstoken.actions.githubusercontent.com',
+      ACTIONS_RUNTIME_TOKEN: 'should_be_stripped',
     },
   });
 
@@ -173,7 +179,8 @@ test('buildSdkQueryOptions wires PAT auth, sanitized env, permissions, and nativ
   assert.equal(options.maxTurns, 20);
   assert.equal(options.permissionMode, 'bypassPermissions');
   assert.equal(options.allowDangerouslySkipPermissions, true);
-  assert.deepEqual(options.settingSources, ['user', 'project']);
+  assert.deepEqual(options.settingSources, ['user']);
+  assert.equal(options.strictMcpConfig, true);
   assert.equal(options.skills, 'all');
   assert.equal(options.persistSession, false);
   assert.deepEqual(options.systemPrompt, {
@@ -185,8 +192,14 @@ test('buildSdkQueryOptions wires PAT auth, sanitized env, permissions, and nativ
   // Verify sensitive tokens are stripped from child process environment
   assert.equal(options.env?.QODER_CONFIG_DIR, '/tmp/qoder-config-1');
   assert.equal(options.env?.QODER_PERSONAL_ACCESS_TOKEN, undefined);
+  assert.equal(options.env?.QODER_AUTH_TOKEN, undefined);
   assert.equal(options.env?.INPUT_QODER_PERSONAL_ACCESS_TOKEN, undefined);
   assert.equal(options.env?.INPUT_GITHUB_TOKEN, undefined);
+  assert.equal(options.env?.GITHUB_TOKEN, undefined);
+  assert.equal(options.env?.GH_TOKEN, undefined);
+  assert.equal(options.env?.ACTIONS_ID_TOKEN_REQUEST_TOKEN, undefined);
+  assert.equal(options.env?.ACTIONS_ID_TOKEN_REQUEST_URL, undefined);
+  assert.equal(options.env?.ACTIONS_RUNTIME_TOKEN, undefined);
 
   // Verify allowed and disallowed tools
   for (const toolName of DEFAULT_ALLOWED_TOOLS) {
@@ -229,4 +242,16 @@ test('buildSdkQueryOptions disables GitHub MCP cleanly and normalizes daemon per
   });
   assert.equal(planBuilt.options.permissionMode, 'default');
   assert.equal(planBuilt.options.planMode, true);
+
+  const projectEnabled = buildSdkQueryOptions({
+    prompt: 'Trusted repo task',
+    qoderPersonalAccessToken: 'qoder_pat_secret',
+    enableGithubMcp: 'false',
+    allowProjectConfig: 'true',
+    workspace: '/workspace/demo',
+    configDir: '/tmp/qoder-config-4',
+    baseEnv: {},
+  });
+  assert.deepEqual(projectEnabled.options.settingSources, ['user', 'project']);
+  assert.equal(projectEnabled.options.strictMcpConfig, true);
 });

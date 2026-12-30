@@ -9,7 +9,8 @@ Turn your GitHub repository into an intelligent workspace with **Qoder**. Powere
 - **🧩 Built-in Agent Skills**: Ships concise `review-pr` and `assistant` Skills—invocable either explicitly via `/review-pr` and `/assistant` or autonomously via natural language prompts.
 - **🪪 Native `qoderai[bot]` Identity & GitHub MCP**: Exchanges GitHub OIDC for the `qoderai` GitHub App token (or accepts a custom `github_token` override) and runs GitHub's official [`github-mcp-server`](https://github.com/github/github-mcp-server) with SHA-256 verification.
 - **🔑 Direct SDK PAT Auth**: Authenticates `@qoder-ai/qoder-agent-sdk` directly with your Qoder Personal Access Token.
-- **🧠 Context-Aware & Extensible**: Automatically loads project guidelines from `AGENTS.md` and custom skills, commands, or subagents from `.qoder/`.
+- **🛡️ Hardened Untrusted-PR Isolation**: Enforces `strictMcpConfig: true`, isolates `settingSources` to `['user']` by default (preventing malicious `.mcp.json`, `.qoder/settings.json` hooks, or skill overrides in untrusted PRs), strips sensitive CI environment tokens, and keeps `.git/config` credential-free.
+- **🧠 Context-Aware & Extensible**: Supports opt-in loading of project guidelines (`AGENTS.md`) and `.qoder/` skills/commands/agents via `allow_project_config: 'true'` for trusted workflows.
 
 ## Quick Start
 
@@ -65,6 +66,8 @@ Copy one of the ready-to-use workflows from [`examples/`](./examples/) into your
 | `github_mcp_toolsets` | Comma-separated `GITHUB_TOOLSETS` exposed by `github-mcp-server`. | No | `'context,repos,issues,pull_requests'` |
 | `github_mcp_read_only` | Run `github-mcp-server` in `--read-only` mode. | No | `'false'` |
 | `mcp_config` | Additional MCP server definitions (inline JSON object or path to a JSON file). | No | `''` |
+| `allow_project_config` | Load project-level `.qoder/` settings, `AGENTS.md`, and skills/commands/agents from the workspace. Keep `'false'` for untrusted PR triggers. | No | `'false'` |
+| `persist_git_credentials` | Persist the GitHub token in `.git/config` `origin` URL for custom `git push` commands. | No | `'false'` |
 
 ### Outputs
 
@@ -83,11 +86,10 @@ To allow local file edits or custom shell commands in your workflow, pass `allow
 
 ## Customization
 
-### Context Injection (`AGENTS.md`)
-Add an `AGENTS.md` file to your repository root to provide project-specific coding conventions, architecture notes, and review guidelines. Qoder automatically loads project-level instructions during execution.
+### Context Injection (`AGENTS.md`) & Custom `.qoder/` Extensions
+For security against untrusted Pull Requests, Qoder Action runs with `strictMcpConfig: true` (ignoring workspace `.mcp.json` files) and `settingSources: ['user']` by default.
 
-### Custom Skills & Extensions (`.qoder/`)
-Define custom `.qoder/skills/<name>/SKILL.md` (or `.qoder/agents/*.md`, `.qoder/commands/*.md`) in your repository to add project-specific workflows—or override the built-in `review-pr` and `assistant` skills with your own team standards.
+In trusted workflows (such as `@qoder` assistant workflows restricted to `OWNER` / `MEMBER` / `COLLABORATOR` or internal repositories), set `allow_project_config: 'true'` to load project-level `AGENTS.md` guidelines and custom `.qoder/skills/<name>/SKILL.md` (`.qoder/agents/*.md`, `.qoder/commands/*.md`) from the repository. Even when `allow_project_config: 'true'` is enabled, `strictMcpConfig: true` remains enforced so workspace `.mcp.json` files are never auto-executed; pass trusted MCP servers explicitly via `mcp_config`.
 
 ## Recipes & Best Practices
 
